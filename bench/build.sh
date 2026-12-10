@@ -33,13 +33,20 @@ install() {
   mark install_done
 }
 
+# Railway's Website upload hangs on an empty file: it times out the release upload every 30 s and starts it again,
+# without end (Railway Websites, 2026-12-10). On Railway only, give each empty file of the output one newline.
+fill_empty_files() {
+  [ -n "${RAILWAY_ENVIRONMENT_ID:-}" ] || return 0
+  find "$1" -type f -empty -print -exec sh -c 'for f; do printf "\n" > "$f"; done' sh {} +
+}
+
 build() {
   mark build_start
   yarn build
   # A CDN cannot answer from runtime env, so the build writes the deployment identity as a file that is served at
-  # /version. BENCH_RUN_ID reaches the build on Render (service env) and Vercel (--build-env). In the container
-  # (Railway, Fly), bench/serve.sh writes the file again from the runtime env.
+  # /version. BENCH_RUN_ID reaches the build on Render and Railway (service env) and on Vercel (--build-env).
   printf '{"commit":"%s","run":"%s"}\n' "$(commit_sha)" "${BENCH_RUN_ID:-unknown}" > "$OUT/version"
+  fill_empty_files "$OUT"
   mark build_done
 }
 
