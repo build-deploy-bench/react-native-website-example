@@ -17,6 +17,7 @@
 4. `vercel.json` replaced. Upstream's file runs `yarn build:vercel` with a deep clone and has about 550 redirects; the new file runs the same commands as the other providers (preset `docusaurus-2`) with `cleanUrls: true`, because Docusaurus writes `/docs/x` as `docs/x.html` and Vercel does not try `.html` without it. Render and Caddy serve these paths as they are.
 5. Added `bench/build.sh`, `bench/serve.sh`, `Dockerfile`, `Caddyfile`, `.dockerignore`, `.node-version`, `fly.toml`, and the touch file `docs/bench-touch.md` (an unlisted page, because the runner replaces the whole file). `Dockerfile`, `Caddyfile` and `serve.sh` are copies of the reference fixture with a different build stage and publish directory.
 6. Removed on 2026-12-10: `Dockerfile`, `Caddyfile`, `bench/serve.sh` and `fly.toml`. Railway now serves the site as a Website, and with a root `Dockerfile` it runs a container instead. On Railway only, `bench/build.sh` gives each empty output file one newline (`fill_empty_files`), because Railway's Website upload hangs on an empty file.
+7. Added `railpack.json` on 2026-12-10. Railway reads the Website files from the Railpack image, and this file makes that image only `website/build` on `busybox:1.37.0`, with no apt packages. Railpack's default image adds Caddy and a Debian runtime, which Render and Vercel do not build.
 
 ## Commands
 
@@ -27,13 +28,13 @@
 | Build | `./bench/build.sh build` = `yarn build` (Docusaurus build, then `update-redirects` on the Netlify `_redirects` file), then write `website/build/version` | `::bench::build_start` / `::bench::build_done` |
 | Health | `GET /` | |
 
-Every `::bench::` marker ends with the wall-clock time in epoch milliseconds (the Caddy image adds `coreutils`, because BusyBox `date` has no milliseconds).
+Every `::bench::` marker ends with the wall-clock time in epoch milliseconds.
 
-`/version` is the file `website/build/version` with no extension, `{"commit","run"}`, served without a rewrite rule. `BENCH_RUN_ID` reaches the build on Render (service env) and Vercel (`--build-env`). In the Caddy image, `serve.sh` writes the file again with the runtime `BENCH_RUN_ID` and `RAILWAY_DEPLOYMENT_ID` and keeps the built commit. The commit is the first of `BENCH_COMMIT`, `RENDER_GIT_COMMIT`, `RAILWAY_GIT_COMMIT_SHA`, `VERCEL_GIT_COMMIT_SHA`, then `git rev-parse HEAD`, then `unknown`. A Vercel CLI upload has no commit, so the harness passes `--build-env BENCH_COMMIT`.
+`/version` is the file `website/build/version` with no extension, `{"commit","run"}`, served without a rewrite rule. `BENCH_RUN_ID` reaches the build on Render and Railway (service env) and Vercel (`--build-env`). The commit is the first of `BENCH_COMMIT`, `RENDER_GIT_COMMIT`, `RAILWAY_GIT_COMMIT_SHA`, `VERCEL_GIT_COMMIT_SHA`, then `git rev-parse HEAD`, then `unknown`. A Vercel CLI upload has no commit, so the harness passes `--build-env BENCH_COMMIT`.
 
 Memory: a local build on 2 CPUs (`node:24-slim`, Docker cgroup) took 89 s with a peak of 6.1 GB anonymous memory (6.6 GB with page cache). Every builder used here has at least 8 GB (Render Starter 8 GB, Vercel standard 8 GB, Fly builder 8 GB, Railway Metal). No memory setting is applied.
 
-Docker image (`Dockerfile`): build stage `node:24.22.3-slim`, final stage `caddy:2.11.9-alpine` plus `coreutils`. About 810 MB uncompressed (453 MB of site).
+Docker image until 2026-12-10 (`Dockerfile`, Railway and Fly): build stage `node:24.22.3-slim`, final stage `caddy:2.11.9-alpine` plus `coreutils`. About 810 MB uncompressed (453 MB of site).
 
 ## Providers
 
@@ -49,6 +50,7 @@ Docker image (`Dockerfile`): build stage `node:24.22.3-slim`, final stage `caddy
 - Website (`kind: WEBSITE`, since 2026-12-10). Project and service `bdb-rn-website`, environment `production`, https://bdb-rn-website-production.up.railway.app. IDs: project `60b35fe5-15ab-4a4b-a3bd-1917e791548d`, service `22821050-c00a-442a-90c0-3c019bf9d91a`.
 - Source `build-deploy-bench/react-native-website-example` branch `main`, built by Railpack. Variables: `RAILPACK_SPA_OUTPUT_DIR=website/build`, `RAILPACK_INSTALL_CMD=sh bench/build.sh install`, `RAILPACK_BUILD_CMD=sh bench/build.sh build`, and `BENCH_RUN_ID` (set by the harness before each deploy). No health check: no container runs.
 - Auto-deploy disabled with `serviceInstanceAutoDeployUpdate` and confirmed with `serviceInstanceAutoDeployStatus`.
+- `railpack.json` (patch 7) puts only `website/build` on a `busybox` base in the image that Railway reads the files from.
 - The setup deploy uploaded 18,922 files to the two CDN origins in 56 s and 68 s.
 
 ### Vercel
