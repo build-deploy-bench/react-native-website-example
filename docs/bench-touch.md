@@ -2,4 +2,4 @@
 unlisted: true
 ---
 
-Bench touch 2026-12-10-railway-static-nocaddy-railway-static-medium-r3-182926
+Bench touch 2026-12-10-gh20-vercel-static-medium-r1-185453
