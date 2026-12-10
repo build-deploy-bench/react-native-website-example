@@ -16,6 +16,7 @@
 3. Node and Yarn pinned. Node 24.22.3 on every provider: `engines.node` `24.x` (Vercel takes it and ignores the project setting; it resolved to 24.22.3), `.node-version` `24.22.3` (Render) and `node:24.22.3-slim` (Railway, Fly). Yarn 1.22.22 is checked in at `.yarn/releases/yarn-1.22.22.cjs` (the GitHub release file, SHA-256 `1ba910c8…5105`), and `.yarnrc` sets `yarn-path`, so every global Yarn 1 runs it. The `.cjs` name is needed because the root `package.json` has `"type": "module"`.
 4. `vercel.json` replaced. Upstream's file runs `yarn build:vercel` with a deep clone and has about 550 redirects; the new file runs the same commands as the other providers (preset `docusaurus-2`) with `cleanUrls: true`, because Docusaurus writes `/docs/x` as `docs/x.html` and Vercel does not try `.html` without it. Render and Caddy serve these paths as they are.
 5. Added `bench/build.sh`, `bench/serve.sh`, `Dockerfile`, `Caddyfile`, `.dockerignore`, `.node-version`, `fly.toml`, and the touch file `docs/bench-touch.md` (an unlisted page, because the runner replaces the whole file). `Dockerfile`, `Caddyfile` and `serve.sh` are copies of the reference fixture with a different build stage and publish directory.
+6. Removed on 2026-12-10: `Dockerfile`, `Caddyfile`, `bench/serve.sh` and `fly.toml`. Railway now serves the site as a Website, and with a root `Dockerfile` it runs a container instead. On Railway only, `bench/build.sh` gives each empty output file one newline (`fill_empty_files`), because Railway's Website upload hangs on an empty file.
 
 ## Commands
 
@@ -24,7 +25,6 @@
 | Toolchain | `node --version`, `yarn --version` (before the install marker: on Render the first `node` call installs Node) | |
 | Install | `./bench/build.sh install` = `yarn install --frozen-lockfile --non-interactive` | `::bench::install_start` / `::bench::install_done` |
 | Build | `./bench/build.sh build` = `yarn build` (Docusaurus build, then `update-redirects` on the Netlify `_redirects` file), then write `website/build/version` | `::bench::build_start` / `::bench::build_done` |
-| Start (Caddy image only) | `sh /bench/serve.sh` | `::bench::start` / `::bench::listening` |
 | Health | `GET /` | |
 
 Every `::bench::` marker ends with the wall-clock time in epoch milliseconds (the Caddy image adds `coreutils`, because BusyBox `date` has no milliseconds).
@@ -46,10 +46,10 @@ Docker image (`Dockerfile`): build stage `node:24.22.3-slim`, final stage `caddy
 
 ### Railway
 
-- Paid workspace. Project and service `bdb-rn-website`, environment `production`, https://bdb-rn-website-production.up.railway.app
-- Source `build-deploy-bench/react-native-website-example` branch `main`. `dockerfilePath: Dockerfile` (the instance still reports `builder: RAILPACK`, but the build log shows `load build definition from Dockerfile`). Health check `/`. One replica, default region. No variables.
-- Auto-deploy disabled after `serviceConnect`, confirmed with `serviceInstanceAutoDeployStatus`.
-- The first deploy: install 45 s, build 98 s, then image export; all six markers present.
+- Website (`kind: WEBSITE`, since 2026-12-10). Project and service `bdb-rn-website`, environment `production`, https://bdb-rn-website-production.up.railway.app. IDs: project `60b35fe5-15ab-4a4b-a3bd-1917e791548d`, service `22821050-c00a-442a-90c0-3c019bf9d91a`.
+- Source `build-deploy-bench/react-native-website-example` branch `main`, built by Railpack. Variables: `RAILPACK_SPA_OUTPUT_DIR=website/build`, `RAILPACK_INSTALL_CMD=sh bench/build.sh install`, `RAILPACK_BUILD_CMD=sh bench/build.sh build`, and `BENCH_RUN_ID` (set by the harness before each deploy). No health check: no container runs.
+- Auto-deploy disabled with `serviceInstanceAutoDeployUpdate` and confirmed with `serviceInstanceAutoDeployStatus`.
+- The setup deploy uploaded 18,922 files to the two CDN origins in 56 s and 68 s.
 
 ### Vercel
 
@@ -58,6 +58,8 @@ Docker image (`Dockerfile`): build stage `node:24.22.3-slim`, final stage `caddy
 - The build cache (about 416 MB, `node_modules` and the Docusaurus cache) is created and uploaded after READY and takes about 47 s. A deploy that starts before the upload ends gets `Previous build caches not available`.
 
 ### Fly.io
+
+Fly no longer runs this fixture: it has no static hosting, and the Caddy image files were removed on 2026-12-10. The notes below are from before.
 
 - App `bdb-rn-website`, https://bdb-rn-website.fly.dev. One Machine, `iad`, shared-cpu-1x with 1 GB (the `fly launch` default), always on. Health check `/`.
 - Deploy: `flyctl deploy --config fly.toml -a bdb-rn-website --remote-only --depot=false --ha=false --yes --strategy bluegreen --build-arg BENCH_COMMIT=<sha> --env BENCH_RUN_ID=<id>` from a `git archive`. The build context is 182 MB in 3,571 files; flyctl warns about it.
