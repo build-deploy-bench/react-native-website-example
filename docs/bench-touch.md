@@ -2,4 +2,4 @@
 unlisted: true
 ---
 
-Bench touch 2026-12-28-gh34-render-static-medium-r1-065849
+Bench touch 2026-12-28-gh34-render-static-medium-r2-070045
